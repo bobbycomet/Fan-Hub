@@ -15,7 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="FanHub"
-APP_VERSION="1.6.0"
+APP_VERSION="1.6.1.1"
 BUILD_DIR="$SCRIPT_DIR/.appimage_build"
 APPDIR="$BUILD_DIR/AppDir"
 

@@ -14,7 +14,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PKG_NAME="fanhub"
-PKG_VERSION="1.6.0"
+PKG_VERSION="1.6.1.1"
 PKG_ARCH="amd64"
 DEB_FILE="${PKG_NAME}_${PKG_VERSION}_${PKG_ARCH}.deb"
 BUILD_DIR="$SCRIPT_DIR/.deb_build"

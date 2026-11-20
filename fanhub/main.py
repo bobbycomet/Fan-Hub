@@ -126,7 +126,7 @@ def main():
 
     app = QApplication(_qt_argv)
     app.setApplicationName("Fan Hub")
-    app.setApplicationVersion("1.6.0")
+    app.setApplicationVersion("1.6.1.1")
     app.setOrganizationName("FanHub")
     app.setDesktopFileName("fanhub")
 
