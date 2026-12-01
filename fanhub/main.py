@@ -126,7 +126,7 @@ def main():
 
     app = QApplication(_qt_argv)
     app.setApplicationName("Fan Hub")
-    app.setApplicationVersion("1.6.1.1")
+    app.setApplicationVersion("1.7.0")
     app.setOrganizationName("FanHub")
     app.setDesktopFileName("fanhub")
 
@@ -155,7 +155,7 @@ def main():
     else:
         window.show()
 
-    logger.info("Fan Hub started (v1.6.0)")
+    logger.info("Fan Hub started (v1.7.0)")
     sys.exit(app.exec())
 
 

@@ -8,7 +8,7 @@
 
 **Linux fan control, the way it should work.**
 
-v1.6.1 · Python 3.10+ · PyQt6 · Ubuntu · Arch · Fedora · Any systemd, runit, or OpenRC distro
+v1.7.0 · Python 3.10+ · PyQt6 · Ubuntu · Arch · Fedora · Any systemd, runit, or OpenRC distro
 
 Read the [FAQs](https://github.com/bobbycomet/Fan-Hub/wiki/FAQs) for more details on any issues you may run into.
 
@@ -132,7 +132,7 @@ The daemon keeps your fan curves running even when Fan Hub's window is closed, a
 Run this after extracting the Fan Hub tarball:
 
 ```
-./FanHub-1.6.0-x86_64.AppImage --install 
+./FanHub-1.7.0-x86_64.AppImage --install
 # This runs the included install.sh embedded in the appimage
 ```
 
@@ -151,14 +151,14 @@ Run this after extracting the Fan Hub tarball:
 
 After it finishes, log out and back in once (so your new group permissions take effect), then run `fanhub`. If you don't want to log out right away, `sudo fanhub` works immediately.
 
-Running `./FanHub-1.6.0-x86_64.AppImage --install` again later, for example, after downloading a newer version, safely updates Fan Hub in place without touching your saved profiles or settings.
+Running `./FanHub-1.7.0-x86_64.AppImage --install` again later, for example, after downloading a newer version, safely updates Fan Hub in place without touching your saved profiles or settings.
 
 </details>
 
 ### uninstall.sh — removes Fan Hub
 
 ```
-./FanHub-1.6.0-x86_64.AppImage --uninstall
+./FanHub-1.7.0-x86_64.AppImage --uninstall
 # This runs the included uninstall.sh embedded in the appimage
 ```
 

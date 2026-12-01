@@ -1,8 +1,8 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-# Fan Hub — AppImage builder                                          v1.6.0
+# Fan Hub — AppImage builder                                          v1.7.0
 #
-# Produces FanHub-1.6.0-x86_64.AppImage in the current directory.
+# Produces FanHub-1.7.0-x86_64.AppImage in the current directory.
 #
 # Requirements on the build machine:
 #   python3.10+, rsync, curl
@@ -15,7 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="FanHub"
-APP_VERSION="1.6.1.1"
+APP_VERSION="1.7.0"
 BUILD_DIR="$SCRIPT_DIR/.appimage_build"
 APPDIR="$BUILD_DIR/AppDir"
 
