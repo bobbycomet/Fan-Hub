@@ -22,7 +22,7 @@ logger = logging.getLogger('fanhub.updates')
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-FANHUB_CURRENT_VERSION = '1.6.1.1'
+FANHUB_CURRENT_VERSION = '1.7.0'
 
 FANHUB_API_URL    = 'https://api.github.com/repos/bobbycomet/Fan-Hub/releases/latest'
 FANHUB_RELEASES   = 'https://github.com/bobbycomet/Fan-Hub/releases'
