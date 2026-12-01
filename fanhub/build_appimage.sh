@@ -40,8 +40,11 @@ APPIMAGETOOL="$BUILD_DIR/appimagetool"
 mkdir -p "$BUILD_DIR"
 if [ ! -x "$APPIMAGETOOL" ]; then
     log "Downloading appimagetool…"
-    curl -Lo "$APPIMAGETOOL" \
+    curl --fail --location --retry 5 --retry-all-errors --output "$APPIMAGETOOL" \
         "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage"
+    APPIMAGETOOL_MAGIC="$(head -c 4 "$APPIMAGETOOL")"
+    [ "$APPIMAGETOOL_MAGIC" = "$(printf '\177ELF')" ] || \
+        err "Downloaded appimagetool is not a valid ELF binary"
     chmod +x "$APPIMAGETOOL"
     ok "appimagetool ready"
 fi
