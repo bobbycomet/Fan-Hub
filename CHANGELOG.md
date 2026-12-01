@@ -1,8 +1,20 @@
-## Unreleased
+## What's New in 1.7.0
 
-- Broadened Super I/O recognition for Nuvoton, ITE, Fintek, and Winbond hwmon devices.
-- Fan Hub now rediscovers fans and sensors when Linux hwmon devices are re-registered while the app or daemon is running.
-- Corrected curve hysteresis so it is temperature-based and never delays fan ramp-up; duplicate temperature points no longer cause interpolation errors.
+### Hardware detection and reliability
+
+- Added Super I/O detection for more Nuvoton, ITE, Fintek, and Winbond controllers.
+- Fan Hub now rediscovers fans and sensors when Linux hwmon devices change, including after long uptimes.
+- Preserved fan inversion settings when hardware is rediscovered.
+
+### Fan curves and profiles
+
+- Fixed curve hysteresis so it responds to temperature changes without delaying fan ramp-up.
+- Prevented interpolation errors when curve points share the same temperature.
+- Fixed profile loading so custom curves absent from a newly loaded profile are cleared.
+
+### Build
+
+- Added a build.yml.
 
 ## What's New in 1.6.0
 
