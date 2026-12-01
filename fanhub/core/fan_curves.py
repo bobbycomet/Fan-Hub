@@ -8,6 +8,7 @@ Fan Curve Engine v1.5.4
 - Emergency override
 """
 import logging
+import math
 from enum import Enum
 from typing import Dict, List, Optional
 from dataclasses import dataclass, field
@@ -75,6 +76,8 @@ class FanCurve:
                     w   = self.sensor_weights[idx]
                 except (ValueError, IndexError):
                     w = 1.0
+                if not isinstance(w, (int, float)) or not math.isfinite(w) or w < 0:
+                    w = 1.0
                 total_w += w
                 total_v += v * w
             return total_v / total_w if total_w > 0 else max(pool.values())
@@ -95,6 +98,9 @@ class FanCurve:
             for i in range(len(sorted_pts) - 1):
                 p1, p2 = sorted_pts[i], sorted_pts[i + 1]
                 if p1.temp <= temp <= p2.temp:
+                    if p1.temp == p2.temp:
+                        speed = p2.speed
+                        break
                     ratio = (temp - p1.temp) / (p2.temp - p1.temp)
                     speed = p1.speed + ratio * (p2.speed - p1.speed)
                     break
@@ -204,6 +210,7 @@ class CurveEngine:
         self.fan_assignments: Dict[str, str]   = {}   # fan_id -> curve_id
         self.fixed_speeds: Dict[str, float]    = {}   # fan_id -> fixed %
         self._last_speed: Dict[str, float]     = {}
+        self._last_temp: Dict[str, float]      = {}
         self.hysteresis_global = hysteresis_global
         self.emergency_temp    = emergency_temp
         self.emergency_active  = False
@@ -213,10 +220,14 @@ class CurveEngine:
     def assign_curve(self, fan_id: str, curve_id: str):
         self.fan_assignments[fan_id] = curve_id
         self.fixed_speeds.pop(fan_id, None)
+        self._last_speed.pop(fan_id, None)
+        self._last_temp.pop(fan_id, None)
 
     def assign_fixed(self, fan_id: str, percent: float):
         self.fixed_speeds[fan_id] = max(0.0, min(100.0, percent))
         self.fan_assignments.pop(fan_id, None)
+        self._last_speed.pop(fan_id, None)
+        self._last_temp.pop(fan_id, None)
 
     def add_custom_curve(self, curve: FanCurve):
         self.curves[curve.name] = curve
@@ -226,11 +237,16 @@ class CurveEngine:
         max_temp = max(temps.values()) if temps else 0
         if max_temp >= self.emergency_temp:
             self.emergency_active = True
+            self._last_speed[fan_id] = 100.0
+            self._last_temp[fan_id] = max_temp
             return 100.0
         self.emergency_active = False
 
         if fan_id in self.fixed_speeds:
-            return self.fixed_speeds[fan_id]
+            target = self.fixed_speeds[fan_id]
+            self._last_speed[fan_id] = target
+            self._last_temp.pop(fan_id, None)
+            return target
 
         curve_id = self.fan_assignments.get(fan_id)
         if not curve_id:
@@ -239,18 +255,21 @@ class CurveEngine:
         if not curve:
             return None
 
-        target = curve.compute(temps)
+        drive_temp = curve._drive_temp(temps)
+        target = curve.interpolate(drive_temp)
 
-        # Hysteresis
+        # Hysteresis applies to temperature drops, never to fan ramp-up.
         hysteresis = curve.hysteresis if curve.hysteresis > 0 else self.hysteresis_global
         last = self._last_speed.get(fan_id)
-        if last is not None:
-            if abs(target - last) < hysteresis * 0.5:
-                target = last
-            elif target < last and (last - target) < hysteresis:
-                target = last
+        last_temp = self._last_temp.get(fan_id)
+        if (last is not None and last_temp is not None and target < last
+                and drive_temp <= last_temp
+                and (last_temp - drive_temp) < hysteresis):
+            target = last
 
         self._last_speed[fan_id] = target
+        if target != last or last_temp is None or drive_temp > last_temp:
+            self._last_temp[fan_id] = drive_temp
         return target
 
     def to_dict(self) -> dict:
@@ -263,7 +282,11 @@ class CurveEngine:
 
     def load_dict(self, d: dict):
         """Update engine state in-place — preserves external dict references."""
-        for k, v in d.get('custom_curves', {}).items():
+        custom_curves = d.get('custom_curves', {})
+        for curve_id in list(self.curves):
+            if curve_id not in PRESET_CURVES and curve_id not in custom_curves:
+                del self.curves[curve_id]
+        for k, v in custom_curves.items():
             self.curves[k] = FanCurve.from_dict(v)
         # Update dicts in-place so any code holding a reference to the old
         # dict (e.g. ProfilesTab._apply_quick_preset) still sees the new data
@@ -271,6 +294,8 @@ class CurveEngine:
         self.fan_assignments.update(d.get('fan_assignments', {}))
         self.fixed_speeds.clear()
         self.fixed_speeds.update(d.get('fixed_speeds', {}))
+        self._last_speed.clear()
+        self._last_temp.clear()
 
 
 class ProfileManager:

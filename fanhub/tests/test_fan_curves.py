@@ -71,6 +71,11 @@ class TestFanCurveInterpolate(unittest.TestCase):
         self.assertAlmostEqual(c.interpolate(10), 75.0)
         self.assertAlmostEqual(c.interpolate(90), 75.0)
 
+    def test_duplicate_temperatures_do_not_divide_by_zero(self):
+        c = self._curve([(30, 20), (50, 40), (50, 60), (70, 80)])
+        self.assertAlmostEqual(c.interpolate(50), 40.0)
+        self.assertAlmostEqual(c.interpolate(60), 70.0)
+
     def test_unsorted_points_are_handled(self):
         c = FanCurve(name='unsorted')
         c.points = [CurvePoint(80, 100), CurvePoint(30, 20), CurvePoint(55, 60)]
@@ -180,22 +185,29 @@ class TestCurveEngine(unittest.TestCase):
         self.engine.compute_speed('fan1', {'cpu': 50.0})
         self.assertFalse(self.engine.emergency_active)
 
-    def test_hysteresis_holds_speed_on_small_increase(self):
+    def test_hysteresis_does_not_delay_ramp_up(self):
         self.engine.assign_curve('fan1', 'balanced')
-        # Warm up _last_speed at a flat part of the curve
         self.engine.compute_speed('fan1', {'cpu': 60.0})
         speed1 = self.engine._last_speed.get('fan1', 0)
-        # A 0.3°C rise is < hysteresis*0.5 (1.0°C gate) → speed held
         speed2 = self.engine.compute_speed('fan1', {'cpu': 60.3})
-        self.assertAlmostEqual(speed1, speed2, places=1)
+        self.assertGreater(speed2, speed1)
 
-    def test_hysteresis_blocks_small_decrease(self):
+    def test_hysteresis_holds_until_temperature_drop_reaches_threshold(self):
         self.engine.assign_curve('fan1', 'balanced')
         self.engine.compute_speed('fan1', {'cpu': 70.0})
         last = self.engine._last_speed['fan1']
-        # A 0.5°C drop is < hysteresis (2.0°C) → speed must be held
         result = self.engine.compute_speed('fan1', {'cpu': 69.5})
         self.assertAlmostEqual(result, last, places=1)
+        result = self.engine.compute_speed('fan1', {'cpu': 67.9})
+        self.assertLess(result, last)
+
+    def test_reassigning_curve_discards_old_hysteresis_state(self):
+        self.engine.assign_curve('fan1', 'balanced')
+        self.engine.compute_speed('fan1', {'cpu': 70.0})
+        self.engine.assign_fixed('fan1', 40.0)
+        self.assertAlmostEqual(self.engine.compute_speed('fan1', {'cpu': 70.0}), 40.0)
+        self.engine.assign_curve('fan1', 'balanced')
+        self.assertAlmostEqual(self.engine.compute_speed('fan1', {'cpu': 70.0}), 70.0)
 
     def test_assign_fixed_clears_curve(self):
         self.engine.assign_curve('fan1', 'balanced')
@@ -233,6 +245,22 @@ class TestCurveEngine(unittest.TestCase):
         self.assertIs(self.engine.fan_assignments, old_assignments)
         self.assertIs(self.engine.fixed_speeds, old_fixed)
         self.assertEqual(old_assignments.get('fan1'), 'gaming')
+
+    def test_load_dict_removes_custom_curves_from_previous_profile(self):
+        self.engine.add_custom_curve(FanCurve(
+            name='Previous profile', points=[CurvePoint(20, 20)]))
+        self.engine.load_dict({
+            'custom_curves': {
+                'Current profile': {
+                    'name': 'Current profile',
+                    'points': [{'temp': 30, 'speed': 40}],
+                },
+            },
+        })
+
+        self.assertNotIn('Previous profile', self.engine.curves)
+        self.assertIn('Current profile', self.engine.curves)
+        self.assertIn('balanced', self.engine.curves)
 
 
 class TestFanCurveSerialization(unittest.TestCase):

@@ -64,7 +64,7 @@ Read the full [CHANGELOG](https://github.com/bobbycomet/Fan-Hub/blob/main/CHANGE
 
 ### Motherboard fan headers
 
-Any 3-pin or 4-pin fan plugged into a SYS_FAN, CHA_FAN, CPU_FAN, or PUMP header is controllable if your motherboard's sensor chip is supported by the kernel. This covers most ASUS and Gigabyte boards (Nuvoton chips) and most MSI and ASRock boards (ITE chips). If your fans show up in the `sensors` command, Fan Hub can control them.
+Any 3-pin or 4-pin fan plugged into a SYS_FAN, CHA_FAN, CPU_FAN, or PUMP header is controllable if your motherboard's sensor chip is supported by the kernel. This covers Nuvoton NCT, ITE IT87, Fintek F718, and Winbond W83xx families across many ASUS, Gigabyte, MSI, and ASRock boards. The matching Linux hwmon driver must be available; Fan Hub will refresh its detection if Linux re-registers those devices while it is running.
 
 ### GPU fans
 
