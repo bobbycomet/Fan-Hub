@@ -1,0 +1,51 @@
+name: Build AppImage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fanhub/**"
+      - ".github/workflows/build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "fanhub/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    name: Build on glibc 2.28
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build AppImage
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --workdir /workspace/fanhub \
+            quay.io/pypa/manylinux_2_28_x86_64:latest \
+            /bin/bash -lc '
+              set -euo pipefail
+              dnf install -y curl rsync
+              build_glibc="$(getconf GNU_LIBC_VERSION)"
+              echo "Building with $build_glibc"
+              if [ "$build_glibc" != "glibc 2.28" ]; then
+                echo "Expected the manylinux_2_28 image, got $build_glibc" >&2
+                exit 1
+              fi
+              PATH=/opt/python/cp312-cp312/bin:$PATH ./build_appimage.sh
+            '
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: FanHub-AppImage-glibc-2.28
+          path: fanhub/FanHub-*-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 14
