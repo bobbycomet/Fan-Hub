@@ -39,7 +39,7 @@ jobs:
                 echo "Expected the manylinux_2_28 image, got $build_glibc" >&2
                 exit 1
               fi
-              PATH=/opt/python/cp312-cp312/bin:$PATH ./build_appimage.sh
+              PATH=/opt/python/cp312-cp312/bin:$PATH bash ./build_appimage.sh
             '
 
       - name: Upload AppImage
