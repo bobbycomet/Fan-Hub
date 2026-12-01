@@ -95,6 +95,23 @@ ok "Python + dependencies installed into AppDir"
 PYVER="$("$VPYTHON" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 log "Venv Python version: $PYVER"
 
+# A venv only contains its interpreter and installed packages. Bundle the base
+# standard library and shared libpython so the AppImage does not depend on the
+# builder's absolute /opt paths.
+PYTHON_STDLIB="$("$PYTHON" -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+PYTHON_LIBDIR="$("$PYTHON" -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR") or "")')"
+log "Bundling Python runtime…"
+rsync -aL --exclude='site-packages/' \
+    "$PYTHON_STDLIB/" "$VENV/lib/python$PYVER/"
+if [ -n "$PYTHON_LIBDIR" ] && compgen -G "$PYTHON_LIBDIR/libpython${PYVER}.so*" >/dev/null; then
+    cp -a "$PYTHON_LIBDIR"/libpython"${PYVER}".so* "$VENV/lib/"
+fi
+
+QT6_DIR="$VENV/lib/python$PYVER/site-packages/PyQt6/Qt6"
+PYTHONHOME="$VENV" \
+LD_LIBRARY_PATH="$VENV/lib:$QT6_DIR/lib" \
+    "$VPYTHON" -c 'import encodings, PyQt6, sys; print(f"Bundled Python: {sys.prefix}")'
+
 # ── Copy Fan Hub source ───────────────────────────────────────────────────────
 log "Copying Fan Hub source…"
 APP_SRC="$APPDIR/usr/share/fanhub"
@@ -124,7 +141,7 @@ QT6_DIR="\$(ls -d "\$HERE/usr/python/lib/python${PYVER}/site-packages/PyQt6/Qt6"
 if [ -n "\$QT6_DIR" ]; then
     export QT_PLUGIN_PATH="\$QT6_DIR/plugins:\${QT_PLUGIN_PATH:-}"
     export QT_QPA_PLATFORM_PLUGIN_PATH="\$QT6_DIR/plugins/platforms:\${QT_QPA_PLATFORM_PLUGIN_PATH:-}"
-    export LD_LIBRARY_PATH="\$QT6_DIR/lib:\$HERE/usr/python/lib:\${LD_LIBRARY_PATH:-}"
+    export LD_LIBRARY_PATH="\$QT6_DIR/lib:\$LD_LIBRARY_PATH"
 fi
 
 # Tell Fan Hub it is running inside an AppImage
@@ -170,6 +187,8 @@ if [ "\$1" = "--install" ]; then
     exit \$RESULT
 fi
 
+export PYTHONHOME="\$HERE/usr/python"
+export LD_LIBRARY_PATH="\$HERE/usr/python/lib:\${LD_LIBRARY_PATH:-}"
 exec "\$VPYTHON" "\$APP" "\$@"
 APPRUN
 chmod +x "$APPDIR/AppRun"
