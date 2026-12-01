@@ -130,6 +130,43 @@ class TestGPUClassification(unittest.TestCase):
         self.assertEqual(self._classify('Fan 1', 'NVIDIA'), self.NVIDIA)
 
 
+class TestSuperIOCoverage(unittest.TestCase):
+    def test_new_superio_chips_get_motherboard_fan_labels(self):
+        from core.hardware_monitor import HardwareMonitor
+        monitor = object.__new__(HardwareMonitor)
+        for chip in ('nct6799', 'nct6683', 'it8622', 'f71869', 'w83627ehf'):
+            with self.subTest(chip=chip):
+                label = monitor._fallback_fan_label('Fan 1', chip, 1)
+                self.assertIn('Motherboard', label)
+
+    def test_it8622_uses_ite_pwm_auto_value(self):
+        import tempfile
+        import unittest.mock as mock
+        import core.hardware_monitor as hwm
+        from core.hardware_monitor import HardwareMonitor
+        monitor = object.__new__(HardwareMonitor)
+        monitor.fans = {}
+        monitor._nvidia_indices = []
+        monitor._nvidia_settings_ok = False
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hwmon = os.path.join(tmpdir, 'hwmon0')
+            os.mkdir(hwmon)
+            for filename, value in {
+                'name': 'it8622',
+                'fan1_input': '900',
+                'pwm1': '128',
+                'pwm1_enable': '0',
+            }.items():
+                with open(os.path.join(hwmon, filename), 'w') as stream:
+                    stream.write(value)
+            with mock.patch.object(hwm, 'HWMON_BASE', tmpdir):
+                monitor._discover_hwmon_fans()
+        fan = monitor.fans['hwmon0_fan1']
+        self.assertEqual(fan.pwm_auto_value, '0')
+        self.assertEqual(fan.pwm_manual_value, '1')
+
+
 class TestHardwareMonitorMocked(unittest.TestCase):
     """
     HardwareMonitor behaviour with mocked sysfs paths.
@@ -251,6 +288,45 @@ class TestHardwareMonitorMocked(unittest.TestCase):
         written_pwm = int(written.get('/fake/hwmon0/pwm1', 0))
         min_expected = int(600 / 1500 * 255)
         self.assertGreaterEqual(written_pwm, min_expected)
+
+
+class TestHardwareRescan(unittest.TestCase):
+    def test_inventory_change_rediscovers_fans_and_preserves_pwm_polarity(self):
+        from core.hardware_monitor import FanEntry, HardwareMonitor
+        monitor = object.__new__(HardwareMonitor)
+        old_fan = FanEntry(
+            id='hwmon0_fan1', label='CPU Fan', hwmon_path='/fake/hwmon0',
+            fan_input_file='/fake/hwmon0/fan1_input', pwm_file=None,
+            pwm_enable_file=None, min_file=None, max_file=None,
+            pwm_inverted=True,
+        )
+        monitor.fans = {old_fan.id: old_fan}
+        monitor.temps = {}
+        monitor._nvidia_indices = []
+        monitor._nvidia_settings_ok = False
+        monitor._pwm_inverted_fans = {}
+        monitor._hwmon_inventory = (('hwmon0', 'oldchip', ('fan1_input',)),)
+        new_inventory = (('hwmon0', 'newchip', ('fan1_input', 'fan2_input')),)
+        monitor._current_hwmon_inventory = lambda: new_inventory
+
+        def rediscover():
+            monitor.fans[old_fan.id] = FanEntry(
+                id=old_fan.id, label='CPU Fan', hwmon_path='/fake/hwmon0',
+                fan_input_file='/fake/hwmon0/fan1_input', pwm_file=None,
+                pwm_enable_file=None, min_file=None, max_file=None,
+            )
+            monitor.fans['hwmon0_fan2'] = FanEntry(
+                id='hwmon0_fan2', label='System Fan', hwmon_path='/fake/hwmon0',
+                fan_input_file='/fake/hwmon0/fan2_input', pwm_file=None,
+                pwm_enable_file=None, min_file=None, max_file=None,
+            )
+            monitor._hwmon_inventory = new_inventory
+
+        monitor._discover_all = rediscover
+        monitor._refresh_hwmon_inventory_if_changed()
+
+        self.assertIn('hwmon0_fan2', monitor.fans)
+        self.assertTrue(monitor.fans['hwmon0_fan1'].pwm_inverted)
 
 
 class TestPWMInversion(unittest.TestCase):

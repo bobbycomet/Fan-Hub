@@ -1,3 +1,9 @@
+## Unreleased
+
+- Broadened Super I/O recognition for Nuvoton, ITE, Fintek, and Winbond hwmon devices.
+- Fan Hub now rediscovers fans and sensors when Linux hwmon devices are re-registered while the app or daemon is running.
+- Corrected curve hysteresis so it is temperature-based and never delays fan ramp-up; duplicate temperature points no longer cause interpolation errors.
+
 ## What's New in 1.6.0
 
 Fan Hub 1.6.0 is a stability and polish release. If you used 1.5.5, here's what's different:

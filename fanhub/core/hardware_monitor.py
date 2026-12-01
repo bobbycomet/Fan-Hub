@@ -30,7 +30,11 @@ FAN_CONN_GPU_NVIDIA = 'gpu_nvidia'   # NVIDIA GPU fan
 FAN_CONN_GPU_INTEL  = 'gpu_intel'    # Intel GPU (i915/xe) — temp only, no fan ctrl
 
 # Chips using 0=auto, 1=manual (it87 family, opposite of nct6775)
-_IT87_CHIPS = {'it87', 'it8620', 'it8628', 'it8686', 'it8790', 'it8792', 'it8795'}
+_IT87_CHIPS = {
+    'it87', 'it8603', 'it8613', 'it8620', 'it8622', 'it8628', 'it8686',
+    'it8689', 'it8781', 'it8782', 'it8783', 'it8786',
+    'it8790', 'it8792', 'it8795',
+}
 
 # AMD GPU chip names in hwmon
 _AMD_GPU_CHIPS = {'amdgpu', 'radeon'}
@@ -208,10 +212,31 @@ _CHIP_SOURCE = {
     # SuperIO motherboard controllers
     'nct6775': 'Motherboard', 'nct6776': 'Motherboard', 'nct6779': 'Motherboard',
     'nct6791': 'Motherboard', 'nct6792': 'Motherboard', 'nct6793': 'Motherboard',
-    'nct6795': 'Motherboard', 'nct6796': 'Motherboard', 'nct6798': 'Motherboard',
-    'nct6687': 'Motherboard', 'it87': 'Motherboard', 'it8620': 'Motherboard',
+    'nct6795': 'Motherboard', 'nct6796': 'Motherboard', 'nct6797': 'Motherboard',
+    'nct6798': 'Motherboard', 'nct6799': 'Motherboard',
+    'nct5585': 'Motherboard', 'nct6106': 'Motherboard',
+    'nct6116': 'Motherboard', 'nct6126': 'Motherboard',
+    'nct6683': 'Motherboard', 'nct6686': 'Motherboard', 'nct6687': 'Motherboard',
+    'it87': 'Motherboard', 'it8603': 'Motherboard', 'it8613': 'Motherboard',
+    'it8620': 'Motherboard', 'it8622': 'Motherboard',
     'it8628': 'Motherboard', 'it8686': 'Motherboard', 'it8790': 'Motherboard',
-    'f71858fg': 'Motherboard', 'f71882fg': 'Motherboard', 'w83795': 'Motherboard',
+    'it8689': 'Motherboard', 'it8781': 'Motherboard', 'it8782': 'Motherboard',
+    'it8783': 'Motherboard', 'it8786': 'Motherboard',
+    'it8792': 'Motherboard', 'it8795': 'Motherboard',
+    'f71808a': 'Motherboard', 'f71808e': 'Motherboard',
+    'f71858fg': 'Motherboard', 'f71862fg': 'Motherboard',
+    'f71868a': 'Motherboard', 'f71869': 'Motherboard',
+    'f71882fg': 'Motherboard', 'f71889': 'Motherboard',
+    'f8000': 'Motherboard', 'f81768d': 'Motherboard',
+    'f81801u': 'Motherboard', 'f81865f': 'Motherboard',
+    'f81866': 'Motherboard',
+    'f718': 'Motherboard', 'f818': 'Motherboard',
+    'w83627dhg': 'Motherboard', 'w83627ehf': 'Motherboard',
+    'w83627hf': 'Motherboard', 'w83627uhg': 'Motherboard',
+    'w83667hg': 'Motherboard',
+    'w83791d': 'Motherboard', 'w83792d': 'Motherboard',
+    'w83793': 'Motherboard', 'w83795': 'Motherboard',
+    'sch5627': 'Motherboard', 'sch5636': 'Motherboard', 'smsc47m1': 'Motherboard',
     # CPU thermal drivers
     'k10temp': 'CPU', 'coretemp': 'CPU',
     # Storage
@@ -516,6 +541,8 @@ class HardwareMonitor:
         self.temps: Dict[str, TempSensor] = {}
         self._nvidia_indices: List[str]   = []
         self._nvidia_settings_ok: bool    = False
+        self._pwm_inverted_fans: Dict[str, bool] = {}
+        self._hwmon_inventory = None
         self._discover_all()
 
     def apply_inverted_flags(self, inverted_map: Dict[str, bool]):
@@ -523,6 +550,10 @@ class HardwareMonitor:
         Restore per-fan PWM-inverted settings saved in config.
         Called by MainWindow/daemon right after HardwareMonitor discovery.
         """
+        inverted_flags = getattr(self, '_pwm_inverted_fans', {})
+        inverted_flags.update(
+            {fan_id: bool(inverted) for fan_id, inverted in inverted_map.items()})
+        self._pwm_inverted_fans = inverted_flags
         for fan_id, inverted in inverted_map.items():
             if fan_id in self.fans:
                 self.fans[fan_id].pwm_inverted = bool(inverted)
@@ -530,7 +561,10 @@ class HardwareMonitor:
     def set_pwm_inverted(self, fan_id: str, inverted: bool):
         """Toggle PWM inversion for a single fan (called from Fan Control UI)."""
         if fan_id in self.fans:
-            self.fans[fan_id].pwm_inverted = inverted
+            self.fans[fan_id].pwm_inverted = bool(inverted)
+            if not hasattr(self, '_pwm_inverted_fans'):
+                self._pwm_inverted_fans = {}
+            self._pwm_inverted_fans[fan_id] = bool(inverted)
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -569,6 +603,28 @@ class HardwareMonitor:
         logger.info(f"Discovered {len(self.fans)} fans "
                     f"({sum(1 for f in self.fans.values() if f.gpu_vendor)} GPU fans), "
                     f"{len(self.temps)} sensors")
+        self._hwmon_inventory = self._current_hwmon_inventory()
+
+    def _current_hwmon_inventory(self):
+        """Snapshot sysfs fan nodes so hotplugged/re-registered chips are noticed."""
+        inventory = []
+        for hwmon_dir in sorted(glob.glob(os.path.join(HWMON_BASE, 'hwmon*'))):
+            fan_inputs = tuple(sorted(
+                os.path.basename(path)
+                for path in glob.glob(os.path.join(hwmon_dir, 'fan*_input'))))
+            inventory.append((
+                os.path.basename(hwmon_dir),
+                os.path.realpath(hwmon_dir),
+                self._get_chip_name(hwmon_dir).lower(),
+                fan_inputs,
+            ))
+        return tuple(inventory)
+
+    def _refresh_hwmon_inventory_if_changed(self):
+        inventory = self._current_hwmon_inventory()
+        if inventory != getattr(self, '_hwmon_inventory', inventory):
+            logger.info("hwmon inventory changed; refreshing discovered fans and sensors")
+            self.rescan()
 
     def _discover_hwmon_fans(self):
         if not os.path.exists(HWMON_BASE):
@@ -905,12 +961,13 @@ class HardwareMonitor:
 
     def _detect_hubs(self):
         hub_chips = {
-            'nct6775': 'superio', 'nct6776': 'superio', 'nct6779': 'superio',
-            'nct6796': 'superio', 'nct6798': 'superio', 'nct6687': 'superio',
-            'f71858fg': 'fintek', 'f71882fg': 'fintek',
+            'nct677': 'superio', 'nct679': 'superio',
+            'nct5585': 'superio', 'nct61': 'superio', 'nct668': 'superio',
+            'f718': 'fintek', 'f818': 'fintek',
             'corsair': 'corsair', 'nzxt': 'nzxt',
-            'smsc': 'smsc', 'w83795': 'winbond',
-            'it87': 'ite', 'it8790': 'ite',
+            'smsc': 'smsc', 'sch56': 'smsc',
+            'w83627': 'winbond', 'w837': 'winbond',
+            'it87': 'ite', 'it86': 'ite', 'it879': 'ite',
         }
         hwmon_fan_count: Dict[str, int] = {}
         for fan in self.fans.values():
@@ -929,6 +986,7 @@ class HardwareMonitor:
     # ── live reading ──────────────────────────────────────────────────────────
 
     def read_all_fans(self) -> Dict[str, FanEntry]:
+        self._refresh_hwmon_inventory_if_changed()
         for fan in self.fans.values():
             # ── NVIDIA fans: choose the right read path ───────────────────────
             # nvidia_use_hwmon only controls the WRITE path (pwm control).
@@ -1306,8 +1364,15 @@ class HardwareMonitor:
         return result
 
     def rescan(self):
+        inverted_flags = dict(getattr(self, '_pwm_inverted_fans', {}))
+        inverted_flags.update({
+            fan_id: fan.pwm_inverted
+            for fan_id, fan in self.fans.items()
+            if fan.pwm_inverted
+        })
         self.fans.clear()
         self.temps.clear()
         self._nvidia_indices.clear()
         self._nvidia_settings_ok = False
         self._discover_all()
+        self.apply_inverted_flags(inverted_flags)
