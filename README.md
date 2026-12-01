@@ -50,14 +50,22 @@ Fan Hub is the Windows fan control experience, rebuilt for Linux:
 
 ---
 
-## What's New
+## What's New in 1.6.x and 1.7.x
 
 - Fixed daemon synchronization
-- Added calibration wizard
+- Added calibration wizard for RPM inversions on some boards
 - Improved sensor names
 - Added System Overview
 - Better OpenRC/runit support
-Read the full [CHANGELOG](https://github.com/bobbycomet/Fan-Hub/blob/main/CHANGELOG.md)
+- Better hwmon fan reliability
+- Fan Hub now recognizes **55 specific Super I/O chip identifiers** across four families: **18 Nuvoton, 15 ITE, 13 Fintek, and 9 Winbond**. It also recognizes generic family names and some legacy SMSC sensor chips. 
+
+> **NOTE:** Fan controls depend on the interfaces exposed by your hardware and Linux's hwmon subsystem. Not all controllers expose fan-control capabilities, and support varies by device, kernel driver, and vendor firmware, particularly on laptops.
+>
+>Fan Hub can detect and use the fan-control interfaces that your system exposes, but it cannot guarantee that every fan is controllable. Hardware capabilities, kernel driver support, and vendor firmware all play a role in determining what is available.
+>
+>If a fan or control interface is not exposed by your system, Fan Hub cannot control it. If an exposed interface becomes unavailable or changes, Fan Hub's ability to recover depends on what the hardware and driver make available afterward.
+
 ---
 
 ## What Fan Hub Can Control
